@@ -77,13 +77,11 @@ tool (see Landscape).
   specify the target CPU — i.e. **desktop-class**, standards-tracking, heavy.
   `interval-core` is the opposite bet: no dependencies, no IEEE-1788 compliance
   claim, MCU-sized, and honest about integer quantization.
-- **Honest demand statement**: the niche is real but small — deterministic
-  integer interval enclosures for `no_std`/MCU builds and reproducible
-  pipelines. If you target desktops and need IEEE 1788 semantics or sub-unit
-  resolution, use `inari` (or `bestib`). This crate should not pretend to a
-  broader market than that.
-- crates.io name `interval-core` returned **HTTP 404** on 2026-12-30 [measured]
-  (free at build time; *not* published — publication is out of scope here).
+- **A different bet than `inari`.** `inari` v2.0.2 targets desktops: IEEE 1788.1 conformance,
+  a default `gmp` feature, and target-CPU selection. `interval-core` is the opposite trade:
+  no dependencies, no compliance claim, MCU-sized, and explicit about integer quantization.
+  If you need IEEE 1788 semantics or sub-unit resolution on desktop hardware, use `inari`.
+- Publication and version history are tracked on crates.io rather than in this README.
 
 ## Validation (see RESULTS.md for the full ledger)
 

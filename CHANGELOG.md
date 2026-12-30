@@ -3,6 +3,11 @@
 All notable changes to this project are documented here. Format follows
 Keep a Changelog; the project follows semantic versioning.
 
+## [0.1.1] - 2026-12-30
+
+### Changed
+- README: replaced internal-process sections (demand statements, naming notes) with user-facing scope and landscape text. No code changes.
+
 ## [0.1.0] - 2026-12-30
 
 ### Added
