@@ -5,8 +5,9 @@
 //!
 //! - `#![no_std]` by default, **zero external dependencies**, `#![forbid(unsafe_code)]`.
 //! - Endpoints are plain `i128` integers (the "wide-int" choice, see below). Every
-//!   operation rounds **outward** using checked integer arithmetic only; no
-//!   floating point is used anywhere in this crate.
+//!   operation rounds **outward** using checked integer arithmetic only; the
+//!   library contains no floating point (the test suite uses an `f64` `exp`
+//!   margin fallback for its `exp` band cases).
 //! - Failures are typed ([`IntervalError`]): `Overflow`, `Underflow`,
 //!   `DivByZero`, `Inconsistent`. Nothing wraps silently: operations return
 //!   `Result<Interval, IntervalError>`.

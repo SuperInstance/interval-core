@@ -3,11 +3,13 @@
 **Checked `i128` interval arithmetic with outward rounding — enclosure and
 determinism, not exactness.** 0-dependency, `#![no_std]`,
 `#![forbid(unsafe_code)]`. Endpoints are plain `i128` integers; every operation
-(rounding included) is pure checked integer arithmetic — no floating point
-anywhere in the crate. Results are bit-identical on any architecture with
+(rounding included) is pure checked integer arithmetic — the library
+(`src/`) contains no floating point. The test suite is the one exception:
+it uses an `f64` `exp` margin fallback to check the `exp` band cases.
+Results are bit-identical on any architecture with
 two's-complement `i128`.
 
-This is a Round-2 R&D crate (v0.1.0) in the SuperInstance research workspace,
+This is a Round-2 R&D crate (v0.1.2) in the SuperInstance research workspace,
 alongside `deterministic-transcendental` (pinned-rounding fixed-point
 transcendentals). It exists for environments where an FPU is absent,
 untrustworthy, or nondeterministic across architectures: MCUs (Cortex-M),
