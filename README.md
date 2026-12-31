@@ -3,13 +3,11 @@
 **Checked `i128` interval arithmetic with outward rounding — enclosure and
 determinism, not exactness.** 0-dependency, `#![no_std]`,
 `#![forbid(unsafe_code)]`. Endpoints are plain `i128` integers; every operation
-(rounding included) is pure checked integer arithmetic — the library
-(`src/`) contains no floating point. The test suite is the one exception:
-it uses an `f64` `exp` margin fallback to check the `exp` band cases.
-Results are bit-identical on any architecture with
+(rounding included) is pure checked integer arithmetic — no floating point
+anywhere in the crate. Results are bit-identical on any architecture with
 two's-complement `i128`.
 
-This is a Round-2 R&D crate (v0.1.2) in the SuperInstance research workspace,
+This is a Round-2 R&D crate (v0.1.0) in the SuperInstance research workspace,
 alongside `deterministic-transcendental` (pinned-rounding fixed-point
 transcendentals). It exists for environments where an FPU is absent,
 untrustworthy, or nondeterministic across architectures: MCUs (Cortex-M),
@@ -87,12 +85,27 @@ tool (see Landscape).
 
 ## Validation (see RESULTS.md for the full ledger)
 
-- Conformance suite: **2634 ops vs an exact-rational reference, 0 containment
-  violations** (370 typed-error expectations matched; algebraic results also
-  checked *tight*). [measured]
+- Conformance suite: **0 containment violations over the 1,949 ops where the
+  result was compared against an exact-rational reference image** (2,634 ops
+  recorded in all; the rest are `sqrt` checks by exact integer squares, `exp`
+  checks on an f64 margin, typed-error expectations and structural-law slots).
+  Beside it: **21/2,634 ops were skipped** because the exact reference itself
+  overflowed (16 `exp` reference bounds, 5 typed `Overflow`/`Underflow`
+  returns). The **370 typed-error expectations matched** are the suite
+  confirming its own error paths — the crate returning the typed error it
+  promises — not containment evidence; algebraic results were also checked
+  *tight*. [measured]
 - Property tests: fixed-seed SplitMix64 (`0x0123456789abcdef`), **5000 rounds /
-  99,277 ops, 0 violations** (containment, monotonicity, `narrow <= id <=
-  hull`, empty/entire laws, no-panic on extremes). [measured]
+  99,277 recorded ops, 0 containment violations over the 14,277 ops where
+  containment was checked** — 14,277 is the number of results actually
+  compared against an exact-rational reference image, not the 99,277 the
+  harness records, which also counts the suite's own monotonicity,
+  `narrow <= id <= hull`, empty/entire-law and no-panic checks. Beside it:
+  **5,352/99,277 recorded ops were not containment-checked** — 4,417 of them
+  because the operation returned a typed `Overflow`/`Underflow`, 935 because
+  the exact reference image itself overflowed. `exp` is not among the 14,277:
+  negative endpoints are settled by the documented quantization law, the rest
+  on a separate f64-margin path. [measured]
 - Host debug + release pass; `thumbv7em-none-eabihf` build passes; clippy
   `-D warnings`, `fmt --check`, `cargo doc` (`-D warnings`), `cargo package`
   clean; MSRV verified on an installed toolchain. [measured]

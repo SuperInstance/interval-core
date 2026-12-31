@@ -1,3 +1,7 @@
+## 0.1.3
+
+- README honesty fix (metric-scaffolding): the containment phenomenon denominator is the ops actually compared against an exact-rational reference image — conformance 0/1,949 (2,634 recorded, 21 skipped), property 0/14,277 containment-checked (99,277 recorded, 5,352 not containment-checked). The 370 typed-error matches are the suite confirming its own error paths, not containment. No code or test changed.
+
 # Changelog
 
 All notable changes to this project are documented here. Format follows
