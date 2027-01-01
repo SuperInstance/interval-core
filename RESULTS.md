@@ -15,8 +15,8 @@
 
 ## 0. Bottom line
 
-**0.1.4 repairs the exp enclosure. crates.io still has 0.1.3; this tree is
-unpublished.** [measured]
+**0.1.4 repairs the exp enclosure. At that session crates.io still had 0.1.3; this tree was
+unpublished.** [measured] 0.1.4 was subsequently published on crates.io (max 0.1.4 at this prose correction).
 
 The 0.1.3 harness claim outran the measurement. `ref_exp_bounds` returned
 `None` for 93/93 integers in `[-46, 46]`. For `|x| <= 7` the first failure was
@@ -87,7 +87,7 @@ is withdrawn. The containment denominator is the count actually compared.
 | `cargo fmt --check` | clean | [measured] |
 | `RUSTDOCFLAGS='-D warnings' cargo doc --no-deps` | clean | [measured] |
 | `cargo package` | clean (no `Cargo.toml.orig` present) | [measured] |
-| crates.io `interval-core` | HTTP 404 (name free at build time); not published | [measured] |
+| crates.io `interval-core` | HTTP 404 (name free at build time); not published at build time; subsequently published on crates.io (max 0.1.4 at this prose correction) | [measured] |
 | inari landscape | inari v2.0.2: "conforms to IEEE Std 1788.1-2017", default `gmp` (GMP/MPFR) feature, target-CPU requirement → desktop-class (crates.io README, fetched 2026-12-30) | [measured] |
 
 Conformance coverage: add/sub/mul 21×21 pools + extremes; div incl. zero-divisor
@@ -134,8 +134,8 @@ is the quantization law `[0, 1]`. No f64 check decides exp containment.
   cross-arch *runtime* bit-identity is [unverified] (the arithmetic is pure
   i128 integer ops, so cross-arch identity is [inferred] by construction).
 - 0.1.4 containment counts are the denominators in §0. A zero violation count
-  on those denominators is the measured result of this tree. This tree is not
-  published.
+  on those denominators is the measured result of this tree. This tree was not
+  published at that session. Subsequently published on crates.io (max 0.1.4 at this prose correction).
 - The 0.1.3 exp path was not a rational containment check. That limit is
   closed in 0.1.4 for the supported integer domain.
 
