@@ -6,10 +6,7 @@
 #[path = "common/mod.rs"]
 mod common;
 
-use common::{
-    exp_band_ok, exp_side_check, ref_div_image, ref_exp_bounds, ref_isqrt, ref_pow_image, ExpSide,
-    Rat, SplitMix64,
-};
+use common::{check_exp_containment, ref_div_image, ref_isqrt, ref_pow_image, Rat, SplitMix64};
 use interval_core::{Interval, IntervalError};
 use std::cmp::Ordering;
 
@@ -22,6 +19,7 @@ struct PReport {
     ops: usize,
     containment_checked: usize,
     skipped_reference: usize,
+    exp_exact_checked: usize,
     violations: Vec<String>,
 }
 
@@ -293,35 +291,16 @@ fn property_suite() {
         } else {
             match x.exp() {
                 Ok(got) => {
-                    // negative endpoints are proven exactly: floor(e^x)=0 for
-                    // x<0 (result.low=0) and ceil(e^x)=1 for x<0 (result.high=1).
-                    for (endpoint, xval, want_le) in
-                        [(got.low, x.low, true), (got.high, x.high, false)]
-                    {
-                        if xval < 0 {
-                            continue; // proven by the quantization law above
+                    // Negative endpoints use the quantization law (floor 0,
+                    // ceil 1). Non-negative endpoints use the exact series
+                    // bounds. An undecided band is a violation.
+                    match check_exp_containment(got.low, got.high, x.low, x.high) {
+                        Ok(()) => {
+                            rep.exp_exact_checked += 1;
+                            rep.containment_checked += 1;
                         }
-                        match ref_exp_bounds(xval) {
-                            Some((lo, hi)) => match exp_side_check(endpoint, &lo, &hi, want_le) {
-                                Some(ExpSide::Violation) => {
-                                    rep.violation(format!(
-                                        "round {round}: exp [{},{}] violates bounds",
-                                        got.low, got.high
-                                    ));
-                                }
-                                Some(ExpSide::Band) if !exp_band_ok(endpoint, xval, want_le) => {
-                                    rep.violation(format!("round {round}: exp band violation"));
-                                }
-                                _ => {}
-                            },
-                            None => {
-                                // 7 < |x| <= 46: f64 margin check [measured]
-                                if !exp_band_ok(endpoint, xval, want_le) {
-                                    rep.violation(format!(
-                                        "round {round}: exp f64-margin violation at x={xval}"
-                                    ));
-                                }
-                            }
+                        Err(msg) => {
+                            rep.violation(format!("round {round}: {msg}"));
                         }
                     }
                 }
@@ -417,11 +396,12 @@ fn property_suite() {
     }
 
     println!(
-        "property: seed={SEED:#x} rounds={} ops={} containment_checked={} skipped_reference={} violations={}",
+        "property: seed={SEED:#x} rounds={} ops={} containment_checked={} skipped_reference={} exp_exact_checked={} violations={}",
         rep.rounds,
         rep.ops,
         rep.containment_checked,
         rep.skipped_reference,
+        rep.exp_exact_checked,
         rep.violations.len()
     );
     for v in rep.violations.iter() {

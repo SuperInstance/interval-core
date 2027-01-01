@@ -1,12 +1,16 @@
 //! Shared test-harness reference: exact rationals, SplitMix64, and the
 //! outward-rounding conformance checks.
 //!
-//! Test-only code: std (and f64 for the documented `exp` tolerance fallback)
-//! is allowed here; the library itself stays `no_std` and float-free.
+//! Test-only code: std is allowed here; the library itself stays `no_std`
+//! and float-free. `exp` bounds use the wider exact rationals in `exact`.
 
 #![allow(dead_code)]
 
 use core::cmp::Ordering;
+
+mod exact;
+
+pub use exact::{exp_nonneg_bounds, BigRat};
 
 // ---------------------------------------------------------------------------
 // SplitMix64 (fixed-seed property-test RNG)
@@ -225,40 +229,48 @@ pub fn ref_pow_image(al: i128, ah: i128, n: i32) -> Option<(Rat, Rat)> {
     }
 }
 
-/// Exact rational bounds `[lo, hi]` on `e^x` for `|x| <= 7` via Taylor partial
-/// sums with a rigorous geometric tail bound (N = 30 terms; tail <= t_31/(1-r),
-/// r = x/32 < 1). For `x < 0` the bounds are inverted reciprocals.
-pub fn ref_exp_bounds(x: i128) -> Option<(Rat, Rat)> {
-    const N: i128 = 30;
-    let ax = if x < 0 { -x } else { x };
-    if ax > 7 {
+/// Exact rational bounds `[lo, hi]` on `e^x` for integer `x` in the library
+/// series domain, using Taylor partial sums and the remainder
+/// `R_N <= t_{N+1} / (1 - x/(N+2))` with `N+2 > x`.
+///
+/// - `0 <= x <= 46`: series bounds, tightened until the interval contains no
+///   integer (`e^x` is irrational for integer `x != 0`; `e^0 = 1` exactly).
+/// - `x < 0` and `x != i128::MIN`: reciprocal of the bounds on `e^{-x}`.
+///   The integer image is still the quantization law `[0, 1]`.
+/// - `x == i128::MIN`: `None`. Negation leaves `i128`; callers use the
+///   quantization law and do not treat this as a silent pass.
+/// - `x > 46`: `None`. Outside the library enclosure domain.
+pub fn ref_exp_bounds(x: i128) -> Option<(BigRat, BigRat)> {
+    if x == i128::MIN || x > 46 {
         return None;
     }
-    let mut term = Rat::int(1);
-    let mut sum = Rat::int(1);
-    let mut k: i128 = 1;
-    while k <= N {
-        term = term.mul(&Rat::new(ax, k)?)?;
-        sum = sum.add(&term)?;
-        k += 1;
-    }
-    // tail <= term_{N+1} * 1/(1 - x/(N+2)), term_{N+1} = term_N * x/(N+1)
-    let t_next = term.mul(&Rat::new(ax, N + 1)?)?;
-    let r = Rat::new(ax, N + 2)?;
-    let one = Rat::int(1);
-    let one_minus_r = one.sub(&r)?;
-    if one_minus_r.is_zero() || one_minus_r.cmp(&Rat::int(0))? != Ordering::Greater {
-        return None;
-    }
-    let tail = t_next.div(&one_minus_r)?;
-    let hi_pos = sum.add(&tail)?;
     if x >= 0 {
-        Some((sum, hi_pos))
-    } else {
-        let lo = one.div(&hi_pos)?;
-        let hi = one.div(&sum)?;
-        Some((lo, hi))
+        return exp_nonneg_bounds(x as u64);
     }
+    let ax = -x; // safe: x != i128::MIN and x < 0
+    let (lo_pos, hi_pos) = exp_nonneg_bounds(ax as u64)?;
+    let lo = BigRat::one().div(&hi_pos)?;
+    let hi = BigRat::one().div(&lo_pos)?;
+    Some((lo, hi))
+}
+
+/// Outward integer enclosure of `e^x` decided by [`ref_exp_bounds`].
+/// Returns `None` when the rational interval does not decide the integers.
+pub fn ref_exp_integer_enclosure(x: i128) -> Option<(i128, i128)> {
+    if x < 0 {
+        // 0 < e^x < 1 for every finite negative endpoint, including i128::MIN.
+        return Some((0, 1));
+    }
+    let (lo, hi) = ref_exp_bounds(x)?;
+    if x == 0 {
+        return Some((1, 1));
+    }
+    if BigRat::interval_contains_integer(&lo, &hi) {
+        return None;
+    }
+    let fl = lo.floor_i128()?;
+    let ch = hi.ceil_i128()?;
+    Some((fl, ch))
 }
 
 /// Integer square root (floor) by binary search, checked — harness-side exact
@@ -291,11 +303,9 @@ pub enum ExpSide {
     /// A proven containment violation (the true value lies outside the
     /// result endpoint on the wrong side).
     Violation,
-    /// Inconclusive middle band: the endpoint lies inside the rational band
-    /// `(lo, hi]` (width ~2.4e-8), so only when the true value sits within
-    /// that width of an integer boundary. Callers fall back to the f64
-    /// margin check here.
-    Band,
+    /// The rational band does not decide this endpoint. Callers treat this
+    /// as a failed check. There is no floating-point fallback.
+    Undecided,
 }
 
 /// One-sided containment check for `exp` against exact rational bounds
@@ -305,46 +315,89 @@ pub enum ExpSide {
 ///   (result lower endpoint).
 /// - `want_le = false`: the result endpoint must satisfy `endpoint >= t`
 ///   (result upper endpoint).
-pub fn exp_side_check(res_endpoint: i128, lo: &Rat, hi: &Rat, want_le: bool) -> Option<ExpSide> {
-    let r = Rat::int(res_endpoint);
-    let c_lo = r.cmp(lo)?;
-    let c_hi = r.cmp(hi)?;
+pub fn exp_side_check(
+    res_endpoint: i128,
+    lo: &BigRat,
+    hi: &BigRat,
+    want_le: bool,
+) -> Option<ExpSide> {
+    // cmp_i128(v) returns v.cmp(self).
+    let end_vs_lo = lo.cmp_i128(res_endpoint)?;
+    let end_vs_hi = hi.cmp_i128(res_endpoint)?;
     if want_le {
-        if c_lo != Ordering::Greater {
+        if end_vs_lo != Ordering::Greater {
             // endpoint <= lo <= t
             return Some(ExpSide::Proven);
         }
-        if c_hi == Ordering::Greater {
-            // endpoint > hi >= t: true value below the lower endpoint
+        if end_vs_hi == Ordering::Greater {
+            // endpoint > hi >= t
             return Some(ExpSide::Violation);
         }
-        Some(ExpSide::Band)
-    } else if c_hi != Ordering::Less {
+        Some(ExpSide::Undecided)
+    } else if end_vs_hi != Ordering::Less {
         // endpoint >= hi >= t
         Some(ExpSide::Proven)
-    } else if c_lo == Ordering::Less {
-        // endpoint < lo <= t: true value above the upper endpoint
+    } else if end_vs_lo == Ordering::Less {
+        // endpoint < lo <= t
         Some(ExpSide::Violation)
     } else {
-        Some(ExpSide::Band)
+        Some(ExpSide::Undecided)
     }
 }
 
-/// f64 margin fallback for `ExpSide::Band` cases. `v = exp(x)` in f64 has
-/// relative error ~1e-15; the margin below is ~1000x that and still orders
-/// of magnitude below the 1.0 integer granularity, so a real under-approximation
-/// (>= 1 unit) cannot hide. This check is [measured], not [proved].
-pub fn exp_band_ok(res_endpoint: i128, x: i128, want_le: bool) -> bool {
-    let v = (x as f64).exp();
-    let margin = if v.abs() * 1e-12 > 1e-9 {
-        v.abs() * 1e-12
+/// Check one library `exp` result interval against the exact enclosure of
+/// the endpoint values. Returns `Err` message on violation or undecided.
+pub fn check_exp_containment(
+    got_low: i128,
+    got_high: i128,
+    x_low: i128,
+    x_high: i128,
+) -> Result<(), String> {
+    // Low side: got_low <= e^{x_low}
+    if x_low < 0 {
+        if got_low != 0 {
+            return Err(format!(
+                "exp low endpoint {got_low} != 0 for negative x={x_low}"
+            ));
+        }
     } else {
-        1e-9
-    };
-    let e = res_endpoint as f64;
-    if want_le {
-        e <= v + margin
-    } else {
-        e >= v - margin
+        let (lo, hi) = ref_exp_bounds(x_low).ok_or_else(|| {
+            format!("ref_exp_bounds({x_low}) returned None on the supported domain")
+        })?;
+        match exp_side_check(got_low, &lo, &hi, true) {
+            Some(ExpSide::Proven) => {}
+            Some(ExpSide::Violation) => {
+                return Err(format!("exp low {got_low} lies above e^{x_low}"));
+            }
+            _ => {
+                return Err(format!(
+                    "exp low {got_low} undecided against exact bounds at x={x_low}"
+                ));
+            }
+        }
     }
+    // High side: got_high >= e^{x_high}
+    if x_high < 0 {
+        if got_high != 1 {
+            return Err(format!(
+                "exp high endpoint {got_high} != 1 for negative x={x_high}"
+            ));
+        }
+    } else {
+        let (lo, hi) = ref_exp_bounds(x_high).ok_or_else(|| {
+            format!("ref_exp_bounds({x_high}) returned None on the supported domain")
+        })?;
+        match exp_side_check(got_high, &lo, &hi, false) {
+            Some(ExpSide::Proven) => {}
+            Some(ExpSide::Violation) => {
+                return Err(format!("exp high {got_high} lies below e^{x_high}"));
+            }
+            _ => {
+                return Err(format!(
+                    "exp high {got_high} undecided against exact bounds at x={x_high}"
+                ));
+            }
+        }
+    }
+    Ok(())
 }

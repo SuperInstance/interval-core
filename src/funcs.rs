@@ -6,13 +6,16 @@ use crate::arith::{ratio_floor_ceil, IntervalError};
 use crate::Interval;
 
 /// Scale factor for the `exp` series: values are carried as `e^x * EXP_SCALE`
-/// integers. Series error stays far below one integer unit of the result, and
-/// the outward final rounding adds the remaining margin.
-const EXP_SCALE: i128 = 1_000_000_000_000; // 1e12
+/// integers. `1e17` keeps the outward enclosure inside one integer unit on
+/// every endpoint in `0..=46` (the `1e12` scale did not: at `x = 46` the
+/// integer width reached 6200). The largest intermediate measured on that
+/// domain is below `i128::MAX`.
+const EXP_SCALE: i128 = 100_000_000_000_000_000; // 1e17
 
-/// Largest integer `x` whose `e^x` still fits `i128` with the 1e12 series
-/// scale: `e^46 * 1e12 ~= 1.06e32` (safe), while `e^47 ~= 4.5e38` already
-/// exceeds `i128::MAX ~ 1.7e38` for the true value.
+/// Largest integer endpoint accepted by `exp`.
+/// `e^46 ~= 9.50e19` and the scaled value `e^46 * 1e17 ~= 9.50e36` both fit
+/// in `i128`. The domain ends at 46 so the scaled upper bound stays well
+/// below `i128::MAX`.
 const EXP_MAX_X: i128 = 46;
 
 /// Exact integer square root: `floor(sqrt(n))` for `n >= 0`, via Newton
@@ -215,7 +218,7 @@ impl Interval {
     /// - `high > EXP_MAX_X (46)` -> `Overflow` (the true value leaves `i128`).
     /// - Endpoints `< 0` quantize exactly: `floor(e^x) = 0` and `ceil(e^x) = 1`
     ///   for `x < 0` (documented format limit: results finer than 1.0).
-    /// - Endpoints in `[0, 46]` use the outward Taylor series at scale 1e12;
+    /// - Endpoints in `[0, 46]` use the outward Taylor series at scale 1e17;
     ///   final endpoints are floor/ceil of the scaled bounds, so the result
     ///   always contains the true image regardless of series error.
     pub fn exp(self) -> Result<Interval, IntervalError> {

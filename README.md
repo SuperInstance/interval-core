@@ -86,26 +86,23 @@ tool (see Landscape).
 ## Validation (see RESULTS.md for the full ledger)
 
 - Conformance suite: **0 containment violations over the 1,949 ops where the
-  result was compared against an exact-rational reference image** (2,634 ops
-  recorded in all; the rest are `sqrt` checks by exact integer squares, `exp`
-  checks on an f64 margin, typed-error expectations and structural-law slots).
-  Beside it: **21/2,634 ops were skipped** because the exact reference itself
-  overflowed (16 `exp` reference bounds, 5 typed `Overflow`/`Underflow`
-  returns). The **370 typed-error expectations matched** are the suite
-  confirming its own error paths — the crate returning the typed error it
-  promises — not containment evidence; algebraic results were also checked
-  *tight*. [measured]
+  result was compared against an exact-rational reference image** (2,713 ops
+  recorded in all). Beside that rational denominator: **99/99 `exp` checks**
+  were decided by an exact Taylor enclosure, and **22 `sqrt` checks** by exact
+  integer squares. **5/2,713 ops were skipped** because the exact reference
+  itself overflowed. The **370 typed-error expectations matched** are the suite
+  confirming its own error paths, not containment evidence; algebraic results
+  were also checked *tight*. [measured]
 - Property tests: fixed-seed SplitMix64 (`0x0123456789abcdef`), **5000 rounds /
-  99,277 recorded ops, 0 containment violations over the 14,277 ops where
-  containment was checked** — 14,277 is the number of results actually
-  compared against an exact-rational reference image, not the 99,277 the
-  harness records, which also counts the suite's own monotonicity,
-  `narrow <= id <= hull`, empty/entire-law and no-panic checks. Beside it:
-  **5,352/99,277 recorded ops were not containment-checked** — 4,417 of them
-  because the operation returned a typed `Overflow`/`Underflow`, 935 because
-  the exact reference image itself overflowed. `exp` is not among the 14,277:
-  negative endpoints are settled by the documented quantization law, the rest
-  on a separate f64-margin path. [measured]
+  99,277 recorded ops, 0 containment violations over the 16,161 ops where
+  containment was checked**. 16,161 is not the 99,277 the harness records.
+  Beside it: **5,352/99,277 recorded ops were not containment-checked**.
+  **1,884/16,161** of the containment-checked ops are exact `exp` checks:
+  negative endpoints by the quantization law, non-negative endpoints by the
+  exact series bounds. [measured]
+- The 0.1.3 harness returned no `exp` reference bound for any tested value, so
+  that release's `exp` checks were not rational containment checks. 0.1.4
+  replaces that reference. [measured]
 - Host debug + release pass; `thumbv7em-none-eabihf` build passes; clippy
   `-D warnings`, `fmt --check`, `cargo doc` (`-D warnings`), `cargo package`
   clean; MSRV verified on an installed toolchain. [measured]

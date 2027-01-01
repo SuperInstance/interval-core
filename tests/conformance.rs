@@ -2,14 +2,14 @@
 //! rational reference (tests/common). Containment violations are counted and
 //! asserted to be zero; algebraic results must also be *tight* (the exact
 //! outward rounding), sqrt/pow/div tightness included. `exp` uses exact
-//! rational series bounds for |x| <= 7 and an f64-margin fallback beyond.
+//! rational series bounds on the supported domain. An undecided band fails.
 
 #[path = "common/mod.rs"]
 mod common;
 
 use common::{
-    exp_band_ok, exp_side_check, ref_div_image, ref_exp_bounds, ref_isqrt, ref_pow_image, ExpSide,
-    Rat,
+    check_exp_containment, ref_div_image, ref_exp_bounds, ref_exp_integer_enclosure, ref_isqrt,
+    ref_pow_image, Rat,
 };
 use interval_core::{Interval, IntervalError};
 use std::cmp::Ordering;
@@ -20,7 +20,9 @@ struct Report {
     violations: Vec<String>,
     skipped_reference_overflow: usize,
     errors_matched: usize,
-    exp_band_fallbacks: usize,
+    exp_exact_checked: usize,
+    rational_compared: usize,
+    sqrt_checked: usize,
 }
 
 impl Report {
@@ -58,6 +60,7 @@ fn check_image(name: &str, got: Interval, tl: Rat, th: Rat, tight: bool, rep: &m
             return;
         }
     };
+    rep.rational_compared += 1;
     if c_lo == Ordering::Greater || c_hi == Ordering::Less {
         rep.violation(format!(
             "{name}: [{}, {}] does not contain [{}, {}]",
@@ -225,6 +228,7 @@ fn conformance_suite() {
                     ));
                     continue;
                 }
+                rep.sqrt_checked += 1;
                 // tightness against harness isqrt
                 match (ref_isqrt(lo), ref_isqrt(hi)) {
                     (Some(fl), Some(fh)) => {
@@ -323,90 +327,56 @@ fn conformance_suite() {
         }
     }
 
-    // --- exp: exact rational bounds for |x| <= 7; f64 margin beyond ---
-    let mut exp_xs: Vec<i128> = (-7..=7).collect();
-    exp_xs.push(46);
-    for x in exp_xs.iter() {
-        let iv = Interval { low: *x, high: *x };
+    // --- exp: exact rational bounds on every supported singleton ---
+    for x in -46..=46 {
+        let iv = Interval { low: x, high: x };
         let name = format!("exp [{}]", x);
         match iv.exp() {
             Ok(got) => {
                 rep.ops += 1;
-                match ref_exp_bounds(*x) {
-                    Some((lo, hi)) => {
-                        let s1 = exp_side_check(got.low, &lo, &hi, true);
-                        let s2 = exp_side_check(got.high, &lo, &hi, false);
-                        let bad = matches!(
-                            (s1, s2),
-                            (Some(ExpSide::Violation), _) | (_, Some(ExpSide::Violation))
-                        );
-                        if bad {
+                if x >= 0 && ref_exp_bounds(x).is_none() {
+                    rep.violation(format!("{name}: ref_exp_bounds returned None"));
+                    continue;
+                }
+                match check_exp_containment(got.low, got.high, x, x) {
+                    Ok(()) => rep.exp_exact_checked += 1,
+                    Err(msg) => rep.violation(format!("{name}: {msg}")),
+                }
+                match ref_exp_integer_enclosure(x) {
+                    Some((fl, ch)) => {
+                        if got.low != fl || got.high != ch {
                             rep.violation(format!(
-                                "{name}: [{},{}] violates exact bounds [{}, {}]",
-                                got.low, got.high, lo.num, hi.num
+                                "{name}: not the outward integer enclosure: got [{},{}], want [{},{}]",
+                                got.low, got.high, fl, ch
                             ));
-                        } else if s1 == Some(ExpSide::Band) || s2 == Some(ExpSide::Band) {
-                            rep.exp_band_fallbacks += 1;
-                            if !exp_band_ok(got.low, *x, true) || !exp_band_ok(got.high, *x, false)
-                            {
-                                rep.violation(format!("{name}: band fallback violation"));
-                            }
-                        }
-                        // width sanity: integer outward rounding adds <= 1 per side
-                        if got.high - got.low > 1 {
-                            rep.violation(format!("{name}: width {} > 1", got.high - got.low));
                         }
                     }
-                    None => rep.skipped_reference_overflow += 1,
+                    None => rep.violation(format!("{name}: integer enclosure undecided")),
+                }
+                if got.high - got.low > 1 {
+                    rep.violation(format!("{name}: width {} > 1", got.high - got.low));
                 }
             }
             Err(e) => rep.violation(format!("{name}: unexpected {e:?}")),
         }
     }
     // interval exp across zero and negative ranges
-    for (lo, hi) in [(-3i128, 2i128), (-7, 0), (0, 7), (-46, -40)] {
+    for (lo, hi) in [
+        (-3i128, 2i128),
+        (-7, 0),
+        (0, 7),
+        (-46, -40),
+        (0, 46),
+        (8, 20),
+    ] {
         let iv = Interval { low: lo, high: hi };
         let name = format!("exp [{},{}]", lo, hi);
         match iv.exp() {
             Ok(got) => {
                 rep.ops += 1;
-                // containment on both true endpoints via bounds/margins
-                let mut ok = true;
-                for (x, want_le) in [(lo, true), (hi, false)] {
-                    match ref_exp_bounds(x) {
-                        Some((bl, bh)) => {
-                            let side = if want_le {
-                                exp_side_check(got.low, &bl, &bh, true)
-                            } else {
-                                exp_side_check(got.high, &bl, &bh, false)
-                            };
-                            match side {
-                                Some(ExpSide::Violation) => ok = false,
-                                Some(ExpSide::Band) => {
-                                    if !exp_band_ok(
-                                        if want_le { got.low } else { got.high },
-                                        x,
-                                        want_le,
-                                    ) {
-                                        ok = false;
-                                    }
-                                    rep.exp_band_fallbacks += 1;
-                                }
-                                _ => {}
-                            }
-                        }
-                        None => {
-                            if !exp_band_ok(if want_le { got.low } else { got.high }, x, want_le) {
-                                ok = false;
-                            }
-                        }
-                    }
-                }
-                if !ok {
-                    rep.violation(format!(
-                        "{name}: [{},{}] containment failure",
-                        got.low, got.high
-                    ));
+                match check_exp_containment(got.low, got.high, lo, hi) {
+                    Ok(()) => rep.exp_exact_checked += 1,
+                    Err(msg) => rep.violation(format!("{name}: {msg}")),
                 }
             }
             Err(e) => rep.violation(format!("{name}: unexpected {e:?}")),
@@ -492,12 +462,14 @@ fn conformance_suite() {
     }
 
     println!(
-        "conformance: ops={} violations={} skipped_ref_overflow={} errors_matched={} exp_band_fallbacks={}",
+        "conformance: ops={} violations={} skipped_ref_overflow={} errors_matched={} rational_compared={} sqrt_checked={} exp_exact_checked={}",
         rep.ops,
         rep.violations.len(),
         rep.skipped_reference_overflow,
         rep.errors_matched,
-        rep.exp_band_fallbacks
+        rep.rational_compared,
+        rep.sqrt_checked,
+        rep.exp_exact_checked
     );
     for v in rep.violations.iter().take(20) {
         eprintln!("VIOLATION: {v}");
