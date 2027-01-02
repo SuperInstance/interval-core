@@ -123,3 +123,7 @@ assert!(matches!(a.div(Interval::new(-1, 1).unwrap()), Err(IntervalError::DivByZ
 [proved] definitional/exhaustive · [measured] logged output · [design] chosen
 construction · [inferred] reasoned from facts · [unverified] not confirmed here.
 See `RESULTS.md` for the evidence ledger and every discrepancy.
+
+## License
+
+MIT OR Apache-2.0 — see [`LICENSE-MIT`](LICENSE-MIT) and [`LICENSE-APACHE`](LICENSE-APACHE).

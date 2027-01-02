@@ -1,3 +1,10 @@
+## 0.1.5 — 2027-01-01
+
+Prose hygiene patch. No code change. Present-tense unpublished claims
+are corrected to publication truth: `interval-core` 0.1.4 is live on crates.io.
+Historical build-session measurements and dated HTTP 404 records stay.
+`src/` and `tests/` are unchanged.
+
 ## 0.1.4
 
 - Exact `exp` enclosure. The 0.1.3 test reference `ref_exp_bounds` returned `None` for every integer in `[-46, 46]` because unreduced `i128` rational addition overflowed (`sum.add(term)` at `k = 11` or `12` for `|x| <= 7`; `|x| > 7` hit the domain guard). The replacement uses integer arithmetic wider than `i128` and the remainder bound `R_N <= t_{N+1} / (1 - x/(N+2))`.
